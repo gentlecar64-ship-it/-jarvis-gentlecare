@@ -177,14 +177,58 @@
     try { recognition.start(); } catch (error) { $('jarvisStatus').textContent=error.message; }
   }
 
+  function plateFromQuery(query) {
+    const raw = String(query || '').trim().toUpperCase();
+    const compact = raw.replace(/[\s-]/g, '');
+    if (/^[A-Z]{2}\d{3}[A-Z]{2}$/.test(compact)) return compact.replace(/^([A-Z]{2})(\d{3})([A-Z]{2})$/, '$1-$2-$3');
+    if (/^\d{1,4}[A-Z]{1,3}\d{2,3}$/.test(compact)) return raw;
+    return '';
+  }
+  function continueManual(plate) {
+    const existing = value('registration').trim();
+    if ((state.acquired || state.requestId || state.selectedClient || state.selectedVehicle) && existing !== plate) {
+      $('lookupResults').insertAdjacentHTML('beforeend','<div class="alert bad">Un dossier est déjà ouvert. Enregistrez-le puis utilisez Nouveau dossier avant de créer une autre fiche.</div>');
+      return;
+    }
+    if (plate) set('registration',plate,true);
+    if (!value('vehicleType')) $('vehicleType').focus();
+    else $('clientName').focus();
+    const target = !value('vehicleType') ? $('vehicleType') : $('clientName');
+    target.scrollIntoView({block:'center'});
+    if (plate) markChanged();
+  }
   async function lookup() {
-    const query=value('lookupQuery').trim(); if (!query) return; $('lookupResults').innerHTML='<div class="muted">Recherche…</div>';
+    const query=value('lookupQuery').trim(); if (!query) return;
+    const plate=plateFromQuery(query);
+    const results=$('lookupResults');
+    $('lookupButton').disabled=true;
+    results.innerHTML='<div class="muted">Recherche…</div>';
+    function manualButton(label) {
+      results.insertAdjacentHTML('beforeend','<div class="result-actions"><button type="button" id="manualLookupContinue">'+esc(label)+'</button></div>');
+      $('manualLookupContinue').onclick=()=>continueManual(plate);
+    }
     try {
-      const result=await api(`/api/quote-studio/lookup?q=${encodeURIComponent(query)}`);
-      $('lookupResults').innerHTML=result.exactRegistration?.vehicle ? `<div class="alert">Référence trouvée : ${esc(result.exactRegistration.vehicle.registration)} — dossier ${esc(result.exactRegistration.client?.name || 'client inconnu')}.</div>` : '';
-      $('lookupResults').insertAdjacentHTML('beforeend',(result.records || []).map((record,index)=>`<div class="result-card"><strong>${esc(record.client.name || 'Client sans nom')}</strong><span class="muted">${esc(record.client.email || record.client.mobile || '')} · ${(record.vehicles || []).length} dossier(s)</span><div class="result-actions"><button type="button" data-client-index="${index}">Ouvrir ce dossier</button></div></div>`).join('') || '<div class="muted">Aucun dossier trouvé. Les nouvelles informations seront conservées.</div>');
-      $('lookupResults').querySelectorAll('[data-client-index]').forEach((button)=>button.onclick=()=>selectClient((result.records || [])[Number(button.dataset.clientIndex)]));
-    } catch(error) { $('lookupResults').innerHTML=`<div class="alert bad">${esc(error.message)}</div>`; }
+      const result=await api('/api/quote-studio/lookup?q='+encodeURIComponent(query));
+      const exact=result.exactRegistration;
+      results.innerHTML=exact?.vehicle ? '<div class="alert">Référence trouvée : '+esc(exact.vehicle.registration)+' — dossier '+esc(exact.client?.name || 'client inconnu')+'.</div>' : '';
+      if (exact?.vehicle && exact.client) {
+        results.insertAdjacentHTML('beforeend','<div class="result-actions"><button type="button" id="exactLookupContinue">Utiliser ce véhicule et son client</button></div>');
+        $('exactLookupContinue').onclick=()=>{
+          if ((state.acquired || state.requestId) && value('vehicleId') !== exact.vehicle.id) {
+            results.insertAdjacentHTML('beforeend','<div class="alert bad">Enregistrez le dossier ouvert, puis utilisez Nouveau dossier avant de changer de véhicule.</div>'); return;
+          }
+          selectClient({client:exact.client,vehicles:result.records?.find(r=>r.client.id===exact.client.id)?.vehicles || [exact.vehicle]});
+          selectVehicle(exact.vehicle); $('clientName').focus(); $('clientName').scrollIntoView({block:'center'});
+        };
+      }
+      results.insertAdjacentHTML('beforeend',(result.records || []).map((record,index)=>'<div class="result-card"><strong>'+esc(record.client.name || 'Client sans nom')+'</strong><span class="muted">'+esc(record.client.email || record.client.mobile || '')+' · '+(record.vehicles || []).length+' dossier(s)</span><div class="result-actions"><button type="button" data-client-index="'+index+'">Ouvrir ce dossier</button></div></div>').join('') || '<div class="muted">Aucun client trouvé dans Jarvis. Vous pouvez continuer manuellement.</div>');
+      results.querySelectorAll('[data-client-index]').forEach(button=>button.onclick=()=>selectClient((result.records || [])[Number(button.dataset.clientIndex)]));
+      if (!exact?.vehicle) manualButton(plate?'Continuer avec '+plate:'Continuer en saisie manuelle');
+      else if (!exact.client) results.insertAdjacentHTML('beforeend','<div class="alert bad">Véhicule existant sans client associé : faites vérifier le rattachement avant de créer un dossier.</div>');
+    } catch(error) {
+      results.innerHTML='<div class="alert bad">Recherche indisponible : '+esc(error.message)+'</div><div class="muted">La saisie manuelle reste disponible. Vérifiez les doublons avant validation.</div>';
+      manualButton(plate?'Continuer avec '+plate:'Continuer en saisie manuelle');
+    } finally { $('lookupButton').disabled=false; }
   }
   function selectClient(record) {
     state.selectedClient=record.client; state.selectedVehicle=null; set('clientId',record.client.id,true); set('clientName',record.client.name,true); set('mobile',record.client.mobile || record.client.phone,true); set('email',record.client.email,true); set('preferredChannel',record.client.preferredChannel || 'E-mail',true); set('address',record.client.address,true); setChecked('emailAllowed',record.client.emailAllowed); setChecked('smsAllowed',record.client.smsAllowed);
