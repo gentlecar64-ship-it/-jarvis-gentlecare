@@ -1,0 +1,3 @@
+# Livraison Jarvis
+
+Deux modes obligatoires : vérification automatique au démarrage du serveur et bouton Mise à jour à la demande. Ne jamais interrompre une saisie ou une intervention active. Vérifier la compatibilité des fichiers et les empreintes, sauvegarder avant installation, restaurer en cas d'échec, vérifier le redémarrage et la version réellement exécutée. Ne jamais effacer les données métier. Aucun téléchargement ZIP ni manipulation GitHub ou PowerShell demandé à l'utilisateur. Une version est livrée uniquement après publication du paquet compatible et vérification de sa disponibilité par le canal de mise à jour. Cette spécification ne constitue pas un déploiement.
