@@ -1,0 +1,13 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {prepare}=require('./invoice-draft');
+const deposit={id:'p1',amountTtc:1000,kind:'deposit',mode:'transfer',at:'2026-01-01T10:00:00Z'};
+const balance={id:'p2',amountTtc:1000,kind:'balance',mode:'transfer',at:'2026-01-02T10:00:00Z'};
+const base={totalTtc:2000,vatBasisPoints:2000,payments:[deposit,balance]};
+test('Acompte non facture bloque la facture finale',()=>{let x=prepare(base);assert.equal(x.deposits[0].ttc,100000);assert.equal(x.deposits[0].tva,16667);assert.equal(x.finalDraft,null)});
+test('Deduction de la facture acompte et arrondi global',()=>{let x=prepare({...base,issuedDeposits:[{paymentId:'p1',number:'TEST-1',vatBasisPoints:2000,ht:83333,tva:16667,ttc:100000}]});assert.equal(x.total.ht,166667);assert.equal(x.finalDraft.ht,83334);assert.equal(x.finalDraft.tva,16666);assert.equal(x.balance,0);assert.equal(x.settled,true)});
+test('Paiement partiel',()=>{let x=prepare({...base,payments:[deposit]});assert.equal(x.balance,100000);assert.equal(x.settled,false)});
+test('Refus doublon',()=>assert.throws(()=>prepare({...base,payments:[deposit,deposit]})));
+test('Refus trop-percu',()=>assert.throws(()=>prepare({...base,totalTtc:1500})));
+test('Refus montant negatif',()=>assert.throws(()=>prepare({...base,totalTtc:-10})));
