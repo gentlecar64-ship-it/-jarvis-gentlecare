@@ -1,0 +1,38 @@
+name: Publication correctif Jarvis
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version du correctif, ex. 0.40.110'
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: jarvis-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Vérifier et publier le paquet
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^0\.40\.[0-9]+$ ]]
+          cd "hotfixes/releases/$VERSION"
+          test -f SHA256SUMS
+          sha256sum --strict -c SHA256SUMS
+          test -f MAVIK-CORRECTIF-DEPUIS-0.40.108.zip
+          unzip -t MAVIK-CORRECTIF-DEPUIS-0.40.108.zip
+          tag="mavik-gcos-$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "La release existe déjà. Aucun remplacement automatique."
+            exit 1
+          fi
+          gh release create "$tag" MAVIK-CORRECTIF-DEPUIS-0.40.108.zip --target "$GITHUB_SHA" --title "MAVIK GCOS $VERSION" --notes "Correctif Jarvis validé par contrôle SHA-256." --draft
