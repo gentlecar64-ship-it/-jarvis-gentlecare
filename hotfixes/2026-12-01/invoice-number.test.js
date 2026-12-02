@@ -1,0 +1,14 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {nextNumber}=require('./invoice-number');
+const ledger=[{number:'FAC202611001',issueDate:'2026-11-20'},{number:'FAC202611002',issueDate:'2026-11-30'}];
+const args={issueDate:'2026-12-02',ledger,reconciled:true};
+test('continuite intermensuelle',()=>assert.equal(nextNumber(args),'FAC202612003'));
+test('acompte et solde dans la meme sequence',()=>assert.equal(nextNumber({...args,ledger:[...ledger,{number:'FAC202612003',issueDate:'2026-12-02'}]}),'FAC202612004'));
+test('doublon',()=>assert.throws(()=>nextNumber({...args,ledger:[...ledger,ledger[1]]})));
+test('rupture',()=>assert.throws(()=>nextNumber({...args,ledger:[ledger[1]]})));
+test('date anterieure',()=>assert.throws(()=>nextNumber({...args,issueDate:'2026-11-29'})));
+test('historique non rapproche',()=>assert.throws(()=>nextNumber({...args,reconciled:false})));
+test('date impossible',()=>assert.throws(()=>nextNumber({...args,issueDate:'2026-02-30'})));
+test('continuite annuelle',()=>assert.equal(nextNumber({...args,issueDate:'2027-01-02'}),'FAC202701003'));
