@@ -1,0 +1,76 @@
+name: Jarvis 0.40.111 - publication contrôlée
+on:
+  push:
+    branches:
+      - hotfix/iphone-v4-local-20261201
+    paths:
+      - .github/workflows/jarvis-publish-111.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: jarvis-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: gentlecar64-ship-it/-jarvis-gentlecare
+    steps:
+      - name: Récupérer la version précédente
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = mavik-gcos-0.40.110
+          gh release download mavik-gcos-0.40.110 --pattern MAVIK-CORRECTIF-DEPUIS-0.40.108.zip --output base.zip
+      - name: Construire et vérifier les correctifs 108 et 110
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile, hashlib, json
+          from pathlib import Path
+          sha=lambda b:hashlib.sha256(b).hexdigest()
+          with zipfile.ZipFile('base.zip') as z:
+              assert set(z.namelist())=={'manifest.json','server.js','package.json','devis-native-router.js'}
+              base={k:z.read(k) for k in ('server.js','package.json','devis-native-router.js')}
+              m=json.loads(z.read('manifest.json'))['files']
+          expected={'server.js':'2b036dd13c3fbaa36ab3e19cc6c523d62d6626fa715f5bd94126a27375a12a55','package.json':'3b778d5a19867a6004c7a2eb118ab823989e3db1d3a6ba671df772e36dc1dae0','devis-native-router.js':'b359fff1a755206ffeee9a0d25e8505f9906f7cbc1b19a8636c085e4daee9aa1'}
+          before={'server.js':'5236047af09145fbff677f22edf22bcfa61f78c35cce72e8b94e4633f33c0b97','package.json':'6e4e1f8c63b43591cbe1725f88c2847d6155ae7c2134cbd2e84d3a6016182f69','devis-native-router.js':'7507a5bcd7f7f462f638dd4b8c9be87fa0d08307250ce55e68a41474ea92e4bd'}
+          assert all(sha(base[k])==expected[k] and m[k]=={'before':before[k],'after':expected[k]} for k in base)
+          s=base['server.js'].decode()
+          def replace(old,new):
+              global s
+              assert s.count(old)==1, ('unexpected source',old[:100],s.count(old))
+              s=s.replace(old,new,1)
+          replace(r'<label>Prix retenu TTC<input id=\"operatorPrice\" inputmode=\"decimal\" placeholder=\"Saisis ou ajuste le montant\"></label>\n',r'<label>Prix retenu TTC<input id=\"operatorPrice\" type=\"text\" inputmode=\"decimal\" placeholder=\"Saisis ou ajuste le montant\" aria-describedby=\"priceRange\"></label><p id=\"priceRange\" role=\"status\" style=\"font-size:.9em\"></p><div id=\"rangeButtons\" hidden style=\"display:flex;gap:6px;flex-wrap:wrap\"><button type=\"button\" id=\"priceMin\">Minimum</button><button type=\"button\" id=\"priceMid\">Milieu</button><button type=\"button\" id=\"priceMax\">Maximum</button></div>\n')
+          replace(r"      $('tariff').replaceChildren(new Option('Sur mesure',''));\n",r"      $('tariff').replaceChildren(new Option('Sur mesure','')); priceRange(false);\n")
+          replace(r"          $('tariff').lastElementChild.dataset.price = amount > 0 ? String(amount) : '';\n",r"          const option=$('tariff').lastElementChild;\n          option.dataset.price = amount > 0 ? String(amount) : '';\n          if(Number(item.rangeMinTtc)>0 && Number(item.rangeMaxTtc)>=Number(item.rangeMinTtc)) {option.dataset.min=String(item.rangeMinTtc);option.dataset.max=String(item.rangeMaxTtc);}\n")
+          replace(r"  $('tariff').onchange = () => {\n    suggestedTariff = undefined;\n    const option = $('tariff').selectedOptions[0];\n    jarvisEstimate=undefined; $('operatorPrice').value = option?.dataset.price || ''; invalidateQuote();\n",r"  function priceRange(fill) {\n    const option=$('tariff').selectedOptions[0];\n    const min=Number(option?.dataset.min),max=Number(option?.dataset.max);\n    const valid=min>0&&max>=min;\n    const mid=Math.round((min+max)*50)/100;\n    $('rangeButtons').hidden=!valid;\n    $('rangeButtons').style.display=valid?'flex':'none';\n    const fmt=n=>n.toLocaleString('fr-FR',{style:'currency',currency:'EUR'});\n    $('priceRange').textContent=valid?'Fourchette TTC : '+fmt(min)+' à '+fmt(max):'';\n    for(const [id,value] of [['priceMin',min],['priceMid',mid],['priceMax',max]]) {\n      $(id).onclick=()=>{if(valid){$('operatorPrice').value=String(value);invalidateQuote();}};\n    }\n    if(fill) $('operatorPrice').value=valid?String(mid):option?.dataset.price||'';\n  }\n  $('tariff').onchange = () => {\n    suggestedTariff=undefined; jarvisEstimate=undefined; priceRange(true); invalidateQuote();\n")
+          replace(r"      $('operatorPrice').value = jarvisEstimate ? String(jarvisEstimate) : '';\n",r"      $('operatorPrice').value = jarvisEstimate ? String(jarvisEstimate) : ''; priceRange(false);\n")
+          replace("""      const rangePrice=cents(input.operatorPrice) || cents(input.jarvisEstimate);
+          """.rstrip(' ')+"      if(tariff?.rangeMinTtc && !(rangePrice>=cents(tariff.rangeMinTtc)&&rangePrice<=cents(tariff.rangeMaxTtc))) return json(res,422,{error:'Prix hors fourchette : choisissez un montant dans la grille ou Sur mesure pour une exception.'});\n", """      const explicitPrice=String(input.operatorPrice ?? '').trim();
+                const minPrice=cents(tariff?.rangeMinTtc), maxPrice=cents(tariff?.rangeMaxTtc);
+                const estimate=cents(input.jarvisEstimate);
+                const rangePrice=explicitPrice ? cents(explicitPrice) : estimate>=minPrice&&estimate<=maxPrice ? estimate : Math.round((minPrice+maxPrice)/2);
+                if(tariff?.rangeMinTtc && !(rangePrice>=cents(tariff.rangeMinTtc)&&rangePrice<=cents(tariff.rangeMaxTtc))) return json(res,422,{error:'Prix hors fourchette TTC : '+(minPrice/100).toFixed(2)+' à '+(maxPrice/100).toFixed(2)+' €. Choisissez un montant dans cette plage ou Sur mesure pour une exception.'});
+          """.rstrip(' '))
+          out={**base,'server.js':s.encode(),'package.json':base['package.json'].replace(b'"version": "0.40.110"',b'"version": "0.40.111"',1)}
+          target={'server.js':'8920b5a07c9a8c393efc341b98144aa1d2bbe06392fc8ded6f16d2b4adf6563d','package.json':'12a0ee1b4fb6ed9c48c8c4046a588679b9beff786a3fa8105800385f8d01ef28','devis-native-router.js':expected['devis-native-router.js']}
+          assert all(sha(out[k])==target[k] for k in out), {k:sha(out[k]) for k in out}
+          assert json.loads(out['package.json'])['version']=='0.40.111'
+          for k,v in out.items(): Path(k).write_bytes(v)
+          for version,files,old in [('0.40.108',list(out),before),('0.40.110',['server.js','package.json'],expected)]:
+              manifest={'files':{k:{'before':old[k],'after':target[k]} for k in files}}
+              with zipfile.ZipFile('MAVIK-CORRECTIF-DEPUIS-'+version+'.zip','w',zipfile.ZIP_DEFLATED) as z:
+                  z.writestr('manifest.json',json.dumps(manifest))
+                  for k in files:z.writestr(k,out[k])
+          PY
+          node --check server.js
+          node --check devis-native-router.js
+          unzip -t MAVIK-CORRECTIF-DEPUIS-0.40.108.zip
+          unzip -t MAVIK-CORRECTIF-DEPUIS-0.40.110.zip
+      - name: Publier après validation
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = mavik-gcos-0.40.110
+          gh release create mavik-gcos-0.40.111 MAVIK-CORRECTIF-DEPUIS-0.40.108.zip MAVIK-CORRECTIF-DEPUIS-0.40.110.zip --target "$GITHUB_SHA" --title "MAVIK GCOS 0.40.111" --notes "Correction de la saisie des prix utilitaires sur iPhone. Paquets vérifiés par SHA-256 pour les versions 108 et 110." --latest
