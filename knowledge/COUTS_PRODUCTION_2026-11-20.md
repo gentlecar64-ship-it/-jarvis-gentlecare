@@ -110,3 +110,7 @@ Simulation HT avec une caisse par 40 kg et une palette à 83,20 €, hors pertes
 | 240 | 503.20 | 2.0967 | 82.13 |
 
 Si 35 kg seulement utilisables sur les 40 kg facturés, coût réel du lot entier = 153,20 + 8,75 = 161,95 € HT ; coût glace utilisable 4,3771 €/kg. Hors main-d'œuvre, maintenance, amortissement. Conserver 111,80 € comme scénario prudent tant que le nouveau port n'est pas confirmé pour les volumes supérieurs.
+
+
+## Actualisation Geladoc — 04/12/2026
+Facture FA/2026/01935 du 30/11/2026, reçue le 03/12/2026 à 08:59, BL WH/BL/20448 du 24/11 : 120 kg × 1,28 € = 153,60 € HT ; 3 caisses BT50 × 18,80 € = 56,40 € HT ; transport TRPAL 83,20 € HT ; total 293,20 € HT (351,84 € TTC). Source : https://mail.google.com/mail/u/?authuser=gentlecar64%40gmail.com#all/1a23b21080c3e6dd . Port réduit de 28,60 € (-25,58 %) par rapport à FA/2026/01764 pour le même volume ; glace et emballage inchangés. Le port réduit est désormais facturé pour 40 et 120 kg, sans garantie contractuelle pour les autres volumes. Le tableau du 24/11 reste numériquement valable ; 40 et 120 kg sont désormais des coûts facturés, 80/160/200/240 kg restent des simulations. Lot 35 kg + 30 min compresseur : 94,27 € HT sur commande 120 kg hors pertes, 53,55 € HT hors emballage et transport. Conserver le scénario prudent à 111,80 € pour les volumes non confirmés. Aucun changement de devis validé ni déploiement.
