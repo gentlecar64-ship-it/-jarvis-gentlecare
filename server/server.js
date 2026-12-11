@@ -5,6 +5,8 @@ const path = require('node:path');
 const http = require('node:http');
 const { URL } = require('node:url');
 const localStore = require('./local-store');
+const commercialDocuments = require('./commercial-documents');
+commercialDocuments.installGuards(localStore);
 const partsIntake = require('./parts-intake');
 const partsAirtable = require('./parts-airtable');
 const jarvis = require('./jarvis-extended');
@@ -144,10 +146,12 @@ function servePage(res, fileName, missingMessage, protect = false) {
   const filePath = path.join(PUBLIC_DIR, fileName);
   if (!fs.existsSync(filePath)) return html(res, 404, `<h1>${missingMessage}</h1>`);
   let content = fs.readFileSync(filePath, 'utf8');
+  if (['quotes.html','devis-native.html','jarvis.html','alpha.html'].includes(fileName)) content = content.replace(/<body\b[^>]*>/i, opening => opening + '<nav style="padding:10px 16px;background:#142a32"><a href="/documents-commercial" style="color:#c6e8a1;font-weight:700">Devis et factures · PDF GentleCarE</a></nav>');
   if (protect) content = content.replace('<head>', `<head>${AUTH_BOOTSTRAP}`);
   if (fileName === 'jarvis.html') content = content.replace('</body>', `<script src="/assets/jarvis-quote.js?v=${encodeURIComponent(updater.currentVersion())}"></script></body>`);
   if (fileName === 'jarvis.html') content = content.replace('</body>', `<script src="/assets/jarvis-workshop-context.js?v=${encodeURIComponent(updater.currentVersion())}"></script></body>`);
   if (protect) content = content.replace('</body>', `<script src="/assets/reputation-client.js?v=${encodeURIComponent(updater.currentVersion())}"></script><script src="/assets/navigation-enhancer.js?v=${encodeURIComponent(updater.currentVersion())}"></script><script src="/assets/command-dock.js?v=${encodeURIComponent(updater.currentVersion())}"></script><script src="/assets/morale-client.js?v=${encodeURIComponent(updater.currentVersion())}"></script></body>`);
+  if (fileName === 'alpha.html') content = commercialDocuments.injectDirectory(content);
   return html(res, 200, content);
 }
 function requireUser(req) {
@@ -201,9 +205,10 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/auth/login') { const body = await readBody(req); const result = auth.login(body.username, body.password, auth.deviceContextFromRequest(req)); result.user = mergedUser(result.user); return json(res, 200, result, { 'Set-Cookie': sessionCookie(result.token) }); }
     if (req.method === 'POST' && url.pathname === '/api/auth/logout') { auth.logout(auth.tokenFromRequest(req)); return json(res, 200, { ok: true }, { 'Set-Cookie': clearSessionCookie() }); }
 
-    const protectedPages = ['/', '/alpha', '/iphone', '/jarvis', '/profile', '/quotes', '/planning', '/workshop', '/procedures', '/airtable', '/pieces', '/mail'];
+    const protectedPages = ['/documents-commercial','/', '/alpha', '/iphone', '/jarvis', '/profile', '/quotes', '/planning', '/workshop', '/procedures', '/airtable', '/pieces', '/mail'];
     if (req.method === 'GET' && protectedPages.includes(url.pathname) && !auth.authenticate(req)) return redirect(res, `/login?next=${encodeURIComponent(url.pathname === '/' ? (auth.deviceFromRequest(req) === 'iphone' ? '/iphone' : '/alpha') : url.pathname)}`);
     const user = requireUser(req);
+    if (await commercialDocuments.handle(req,res,url,user,{store:localStore,json,html,binary,readBody,bootstrap:AUTH_BOOTSTRAP})) return;
     const context = auth.deviceContextFromRequest(req);
 
     for (const asset of ['jarvis-quote.js', 'jarvis-workshop-context.js', 'reputation-client.js', 'command-dock.js', 'navigation-enhancer.js', 'quote-studio-client.js', 'planning-client.js', 'workshop-client.js', 'profile-owner.js', 'morale-client.js', 'airtable-client.js', 'procedures-client.js', 'brand-shell.css']) if (req.method === 'GET' && url.pathname === `/assets/${asset}`) return servePublicAsset(res, asset);
