@@ -1,0 +1,35 @@
+name: Jarvis 0.40.113 - devis factures historique
+on:
+  push:
+    branches:
+      - hotfix/jarvis-document-commercial-20261211
+    paths:
+      - .github/workflows/jarvis-publish-113.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: jarvis-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: gentlecar64-ship-it/-jarvis-gentlecare
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reconstituer la base publiée et tester les correctifs
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = mavik-gcos-0.40.112
+          mkdir -p build-commercial
+          for v in 0.40.108 0.40.110 0.40.111; do
+            gh release download mavik-gcos-0.40.112 --pattern MAVIK-CORRECTIF-DEPUIS-$v.zip --output build-commercial/base-$v.zip
+          done
+          python3 hotfixes/2026-12-11-commercial/build-release.py build-commercial
+      - name: Publier après validation
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = mavik-gcos-0.40.112
+          gh release create mavik-gcos-0.40.113 build-commercial/MAVIK-CORRECTIF-DEPUIS-*.zip --target "$GITHUB_SHA" --title "MAVIK GCOS 0.40.113" --notes "Modèles PDF GentleCarE, historique des devis et factures par client, import d’archives, numérotation contrôlée. Correctifs compatibles avec 0.40.108, 0.40.110, 0.40.111 et 0.40.112. Conservation des données métier et des correctifs iPhone." --latest
