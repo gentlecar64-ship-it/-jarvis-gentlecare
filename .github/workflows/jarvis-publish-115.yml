@@ -1,0 +1,35 @@
+name: Jarvis 0.40.115 - sauvegarde vérifiée sur D
+on:
+  push:
+    branches:
+      - hotfix/jarvis-sauvegarde-d-20261211
+    paths:
+      - .github/workflows/jarvis-publish-115.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: jarvis-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: gentlecar64-ship-it/-jarvis-gentlecare
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reconstituer la base et tester la sauvegarde
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = mavik-gcos-0.40.114
+          mkdir -p build-backup
+          for v in 0.40.108 0.40.110 0.40.111 0.40.112 0.40.113; do
+            gh release download mavik-gcos-0.40.114 --pattern MAVIK-CORRECTIF-DEPUIS-$v.zip --output build-backup/base-$v.zip
+          done
+          python3 hotfixes/2026-12-11-backup-d/build-release.py build-backup
+      - name: Publier après validation
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = mavik-gcos-0.40.114
+          gh release create mavik-gcos-0.40.115 build-backup/MAVIK-CORRECTIF-DEPUIS-*.zip --target "$GITHUB_SHA" --title "MAVIK GCOS 0.40.115" --notes "Boutons Importer les archives et Sauvegarder sur D: visibles dans la navigation. Copie vérifiée et non destructive des bases clients, photos, devis, factures et documents générés. Erreurs explicites, progression et historique. Compatibilité 0.40.108, 0.40.110 à 0.40.114." --latest
