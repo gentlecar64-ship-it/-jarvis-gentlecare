@@ -1,0 +1,42 @@
+name: Jarvis 0.40.114 - import privé des archives clients
+on:
+  push:
+    branches:
+      - hotfix/jarvis-archives-clients-20261211
+    paths:
+      - .github/workflows/jarvis-publish-114.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: jarvis-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: gentlecar64-ship-it/-jarvis-gentlecare
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reconstituer la base et vérifier les correctifs
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = mavik-gcos-0.40.113
+          mkdir -p build-commercial
+          for v in 0.40.108 0.40.110 0.40.111; do
+            gh release download mavik-gcos-0.40.112 --pattern MAVIK-CORRECTIF-DEPUIS-$v.zip --output build-commercial/base-$v.zip
+          done
+          gh release download mavik-gcos-0.40.113 --pattern MAVIK-CORRECTIF-DEPUIS-0.40.112.zip --output build-commercial/base113.zip
+          python3 - <<'PY'
+          import hashlib,zipfile
+          with zipfile.ZipFile('build-commercial/base113.zip') as z:
+              assert hashlib.sha256(z.read('server.js')).hexdigest()=='dbb44a79bc7c07b345e9f1560a5c0584cea2ae66063c1bf90aaa22ae91610248'
+              assert hashlib.sha256(z.read('package.json')).hexdigest()=='4ac2513840dcf62b91cc480d2cb1e156ffb0f31f96f43e29667e39461dfbb052'
+          PY
+          python3 hotfixes/2026-12-11-archives/build-release.py build-commercial
+      - name: Publier après validation
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = mavik-gcos-0.40.113
+          gh release create mavik-gcos-0.40.114 build-commercial/MAVIK-CORRECTIF-DEPUIS-*.zip --target "$GITHUB_SHA" --title "MAVIK GCOS 0.40.114" --notes "Import privé groupé de devis, factures historiques, rapports et photos, rattachement client et véhicule confirmé, conservation des originaux et contrôle des doublons, sauvegarde préalable. Aucune donnée client publiée sur GitHub. Compatibilité 0.40.108, 0.40.110, 0.40.111, 0.40.112 et 0.40.113." --latest
